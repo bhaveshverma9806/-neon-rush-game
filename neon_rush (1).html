@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NEON RUSH</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#070914;color:#fff;font-family:system-ui,Arial;overflow:hidden}
+body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0%,#18204b 0,#090d20 45%,#050711 100%)}
+#wrap{width:min(100vw,480px);height:min(100dvh,900px);position:relative;overflow:hidden;background:#090d1d;box-shadow:0 0 60px #00eaff22}
+canvas{width:100%;height:100%;display:block}
+.hud{position:absolute;inset:0;pointer-events:none;padding:18px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.pill{background:#101a35cc;border:1px solid #3deaff66;border-radius:15px;padding:8px 13px;box-shadow:0 0 18px #00d9ff22;backdrop-filter:blur(8px)}
+.small{font-size:10px;letter-spacing:2px;color:#8da8d8}.num{font-size:22px;font-weight:900;line-height:1.2}
+#nitroBox{position:absolute;top:90px;left:18px;right:18px;height:8px;border:1px solid #26eaff88;border-radius:9px;background:#10182c;overflow:hidden}
+#nitro{height:100%;width:100%;background:linear-gradient(90deg,#00eaff,#a5fffa);box-shadow:0 0 12px #00eaff}
+#overlay{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(#060916b8,#070a19eF);padding:25px;text-align:center}
+.panel{width:100%;max-width:360px;background:#0d1530eF;border:1px solid #37eaff77;border-radius:25px;padding:28px 22px;box-shadow:0 0 45px #00d9ff26}
+.logo{font-size:42px;font-weight:1000;letter-spacing:2px;line-height:1;text-shadow:0 0 22px #00eaff}.logo span{color:#00edff}
+.sub{color:#a8b9d9;font-size:13px;line-height:1.5;margin:14px 0 22px}
+button{border:0;border-radius:14px;padding:14px 22px;background:linear-gradient(100deg,#00d9ff,#6574ff);color:#061020;font-size:15px;font-weight:950;letter-spacing:1px;box-shadow:0 7px 25px #00d9ff55}
+#controls{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:space-between;padding:0 24px;pointer-events:none}
+.ctrl{pointer-events:auto;width:68px;height:68px;border-radius:20px;background:#101c39aa;border:1px solid #46eaff88;color:white;font-size:27px;box-shadow:0 0 22px #00d9ff33;touch-action:none}
+#boost{width:82px;height:68px;font-size:13px;color:#fff;background:#34204dbb;border-color:#ff4eea99}
+.hint{font-size:11px;color:#9fb1d5;margin-top:15px}
+@media(min-width:600px){#wrap{border:1px solid #273b68;border-radius:25px;height:min(94dvh,900px)}}
+</style></head>
+<body><div id="wrap">
+<canvas id="game"></canvas>
+<div class="hud"><div class="top">
+<div class="pill"><div class="small">SCORE</div><div class="num" id="score">0</div></div>
+<div class="pill" style="text-align:right"><div class="small">BEST</div><div class="num" id="best">0</div></div>
+<div class="pill" style="text-align:right"><div class="small">COINS</div><div class="num" id="coins">0</div></div>
+</div><div id="nitroBox"><div id="nitro"></div></div><div class="pill" id="speedBox" style="position:absolute;top:116px;right:18px;text-align:right"><div class="small">SPEED</div><div class="num"><span id="speed">0</span><span style="font-size:11px"> km/h</span></div></div></div>
+<div id="overlay"><div class="panel"><div class="logo">NEON <span>RUSH</span></div><div class="sub" id="message">Dodge traffic. Collect coins. Hit the nitro and chase your high score.<br><br>Swipe, tap the arrows, or use ← → to steer.</div><button id="start">START RACE</button><div class="hint">ENDLESS HIGHWAY • ARCADE MODE</div></div></div>
+<div id="controls"><button class="ctrl" id="left">‹</button><button class="ctrl" id="boost">⚡ NITRO</button><button class="ctrl" id="right">›</button></div>
+</div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d'),wrap=document.getElementById('wrap');
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),coinsEl=document.getElementById('coins'),nitroEl=document.getElementById('nitro'),overlay=document.getElementById('overlay'),startBtn=document.getElementById('start'),message=document.getElementById('message');
+let W,H,dpr,playing=false,score=0,coins=0,best=+(localStorage.neonRushBest||0),lane=1,carX=0,traffic=[],pickups=[],lines=[],last=0,spawn=0,coinSpawn=0,speed=5,nitro=100,boosting=false,shake=0,roadScroll=0;
+bestEl.textContent=best;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=wrap.clientWidth;H=wrap.clientHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);carX=laneX(lane)}
+function laneX(n){return W*(.5+(n-1)*.235)}
+window.addEventListener('resize',resize);resize();
+function rounded(x,y,w,h,r,col,stroke){ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}}
+function drawCar(x,y,color,player=false){ctx.save();ctx.translate(x,y);ctx.shadowColor=color;ctx.shadowBlur=player?22:12;
+rounded(-15,-28,30,56,9,color);ctx.shadowBlur=0;rounded(-11,-19,22,18,5,'#14233d');rounded(-11,7,22,13,4,'#17243c');
+ctx.fillStyle='#dffaff';ctx.fillRect(-13,-25,7,4);ctx.fillRect(6,-25,7,4);ctx.fillStyle='#ff405e';ctx.fillRect(-13,22,7,4);ctx.fillRect(6,22,7,4);
+ctx.fillStyle='#080c18';ctx.fillRect(-19,-17,4,12);ctx.fillRect(15,-17,4,12);ctx.fillRect(-19,12,4,12);ctx.fillRect(15,12,4,12);
+if(player){ctx.fillStyle='#fff';ctx.globalAlpha=.5;ctx.fillRect(-2,-35,4,8)}ctx.restore()}
+function road(){let horizon=H*.12,roadW=W*.76,left=(W-roadW)/2;
+ctx.fillStyle='#11182b';ctx.fillRect(left,horizon,roadW,H-horizon);
+ctx.fillStyle='#283450';ctx.fillRect(left-5,horizon,5,H-horizon);ctx.fillRect(left+roadW,horizon,5,H-horizon);
+ctx.strokeStyle='#53617f';ctx.lineWidth=3;ctx.setLineDash([42,34]);ctx.lineDashOffset=-roadScroll%76;
+for(let i=1;i<3;i++){let x=left+roadW*i/3;ctx.beginPath();ctx.moveTo(x,horizon);ctx.lineTo(x,H);ctx.stroke()}ctx.setLineDash([]);
+ctx.strokeStyle='#00eaff';ctx.globalAlpha=.7;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(left,horizon);ctx.lineTo(left,H);ctx.moveTo(left+roadW,horizon);ctx.lineTo(left+roadW,H);ctx.stroke();ctx.globalAlpha=1;
+}
+function drawBg(t){ctx.fillStyle='#080d1d';ctx.fillRect(0,0,W,H);
+const roadW=W*.76,left=(W-roadW)/2;
+ // Neon roadside panels slide downward to make forward motion unmistakable.
+ for(let i=0;i<12;i++){
+   let y=((i*105+roadScroll*1.8)%(H+100))-50;
+   let side=i%2===0?left-20:left+roadW+8;
+   ctx.fillStyle=i%2===0?'#00eaff':'#ff42d6';ctx.globalAlpha=.75;
+   ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=12;ctx.fillRect(side,y,7,34);ctx.shadowBlur=0;
+ }
+ // Small streaks in the distance.
+ for(let i=0;i<26;i++){let x=(i*83)%W,y=((i*137+roadScroll*2.2)%(H*.8));ctx.fillStyle=i%3?'#263b70':'#00dff5';ctx.globalAlpha=.5;ctx.fillRect(x,y,2,8)}
+ ctx.globalAlpha=1;road()}
+function move(dir){if(!playing)return;lane=Math.max(0,Math.min(2,lane+dir))}
+function spawnTraffic(){let l=Math.floor(Math.random()*3);traffic.push({lane:l,y:-55,color:['#ff3f76','#ffb52e','#9b72ff','#45e6a8'][Math.floor(Math.random()*4)]})}
+function spawnCoin(){pickups.push({lane:Math.floor(Math.random()*3),y:-25})}
+function endGame(){playing=false;best=Math.max(best,Math.floor(score));localStorage.neonRushBest=best;bestEl.textContent=best;message.innerHTML=`RACE OVER<br><br>Score: <b>${Math.floor(score)}</b> &nbsp; • &nbsp; Coins: <b>${coins}</b><br><br>${score>best-1?'New personal best!':'One more run?'}`;startBtn.textContent='RACE AGAIN';overlay.style.display='grid'}
+function frame(t){requestAnimationFrame(frame);let dt=Math.min((t-last)/16.67||1,2);last=t;if(!playing){drawBg(t);drawCar(laneX(lane),H*.78,'#00eaff',true);return}
+speed=Math.min(12,5+score/500);if(boosting&&nitro>0){nitro=Math.max(0,nitro-0.75*dt);speed+=4}else nitro=Math.min(100,nitro+.12*dt);roadScroll+=speed*dt*2.2;document.getElementById("speed").textContent=Math.round(speed*18);
+score+=speed*.12*dt;scoreEl.textContent=Math.floor(score);coinsEl.textContent=coins;nitroEl.style.width=nitro+'%';
+drawBg(t);
+spawn+=dt;coinSpawn+=dt;if(spawn>Math.max(24,64-score/100)){spawn=0;spawnTraffic()}if(coinSpawn>95){coinSpawn=0;spawnCoin()}
+for(let a=traffic.length-1;a>=0;a--){let o=traffic[a];o.y+=(speed*.85)*dt;drawCar(laneX(o.lane),o.y,o.color);if(o.y>H+70)traffic.splice(a,1);else if(o.lane===lane&&Math.abs(o.y-H*.78)<43){endGame()}}
+for(let a=pickups.length-1;a>=0;a--){let o=pickups[a];o.y+=speed*.85*dt;let x=laneX(o.lane);ctx.save();ctx.shadowColor='#ffe45c';ctx.shadowBlur=18;ctx.fillStyle='#ffe45c';ctx.beginPath();ctx.arc(x,o.y,10,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7a4a00';ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillText('$',x,o.y+4);ctx.restore();if(o.lane===lane&&Math.abs(o.y-H*.78)<36){coins++;pickups.splice(a,1)}else if(o.y>H+20)pickups.splice(a,1)}
+carX+=(laneX(lane)-carX)*.25;drawCar(carX,H*.78,'#00eaff',true);
+if(boosting&&nitro>0){ctx.fillStyle='#00eaff22';ctx.fillRect(0,0,W,H)}
+// Animated exhaust glow and road streaks around the player's car.
+ctx.save();ctx.globalAlpha=.7;ctx.strokeStyle=boosting?'#00f6ff':'#547dff';ctx.lineWidth=2;
+for(let k=0;k<5;k++){let yy=H*.78+28+((t*.35+k*19)%48);ctx.beginPath();ctx.moveTo(carX-10,yy);ctx.lineTo(carX-10,yy+13);ctx.moveTo(carX+10,yy);ctx.lineTo(carX+10,yy+13);ctx.stroke()}
+ctx.restore();
+}
+function start(){score=0;coins=0;lane=1;carX=laneX(1);traffic=[];pickups=[];nitro=100;spawn=0;coinSpawn=0;playing=true;overlay.style.display='none';scoreEl.textContent='0';coinsEl.textContent='0'}
+startBtn.onclick=start;
+document.getElementById('left').onpointerdown=e=>{e.preventDefault();move(-1)};
+document.getElementById('right').onpointerdown=e=>{e.preventDefault();move(1)};
+const b=document.getElementById('boost');b.onpointerdown=e=>{e.preventDefault();boosting=true};['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>boosting=false));
+window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')move(-1);if(e.key==='ArrowRight'||e.key==='d')move(1);if(e.key===' '||e.key==='ArrowUp')boosting=true});
+window.addEventListener('keyup',e=>{if(e.key===' '||e.key==='ArrowUp')boosting=false});
+let sx=0;wrap.addEventListener('touchstart',e=>{sx=e.changedTouches[0].clientX},{passive:true});wrap.addEventListener('touchend',e=>{let dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>28)move(dx>0?1:-1)},{passive:true});
+requestAnimationFrame(frame);
+})();
+</script></body></html>
